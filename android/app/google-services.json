@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "328346127355",
+    "project_id": "focusnflow-13f11",
+    "storage_bucket": "focusnflow-13f11.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:328346127355:android:0145de3613b94f27ac195e",
+        "android_client_info": {
+          "package_name": "com.example.focusnflow"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDYfgg9qwePMJTh2ZYxc_AncSvhnp5sRZE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
