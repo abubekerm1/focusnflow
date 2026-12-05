@@ -1,4 +1,3 @@
-// Application entry point and shared mock services for FocusNFlow.
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
@@ -6,6 +5,7 @@ import 'firebase_options.dart';
 import 'screens/auth/splash_screen.dart';
 import 'services/assignment_service.dart';
 import 'services/auth_service.dart';
+import 'services/firebase_auth_service.dart';
 import 'services/group_service.dart';
 import 'services/resource_service.dart';
 import 'utils/app_theme.dart';
@@ -15,19 +15,24 @@ Future<void> main() async {
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
-  runApp(const FocusNFlowApp());
+
+  final authService = FirebaseAuthService();
+  await authService.restoreSession();
+
+  runApp(FocusNFlowApp(authService: authService));
 }
 
 class FocusNFlowApp extends StatefulWidget {
-  const FocusNFlowApp({super.key});
+  const FocusNFlowApp({super.key, this.authService});
+
+  final AuthService? authService;
 
   @override
   State<FocusNFlowApp> createState() => _FocusNFlowAppState();
 }
 
 class _FocusNFlowAppState extends State<FocusNFlowApp> {
-  // Keep service instances alive so mock changes persist while navigating.
-  final AuthService _authService = AuthService();
+  late final AuthService _authService = widget.authService ?? AuthService();
   final AssignmentService _assignmentService = AssignmentService();
   final GroupService _groupService = GroupService();
   final ResourceService _resourceService = ResourceService();
