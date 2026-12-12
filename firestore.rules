@@ -1,0 +1,13 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid} {
+      allow get, create, update: if request.auth != null
+        && request.auth.uid == uid;
+    }
+
+    match /rooms/{roomId} {
+      allow get, list: if request.auth != null;
+    }
+  }
+}

@@ -1,8 +1,9 @@
-// Resource browser with upload and download placeholder actions.
+// Resource browser with a link to the study room finder.
 import 'package:flutter/material.dart';
 
 import '../../models/resource_model.dart';
 import '../../services/resource_service.dart';
+import 'study_rooms_screen.dart';
 
 class ResourcesScreen extends StatelessWidget {
   const ResourcesScreen({super.key, required this.resourceService});
@@ -12,10 +13,22 @@ class ResourcesScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final resources = resourceService.getResources();
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Resources'),
         actions: [
+          TextButton.icon(
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const StudyRoomsScreen(),
+                ),
+              );
+            },
+            icon: const Icon(Icons.meeting_room_outlined),
+            label: const Text('Study Rooms'),
+          ),
           IconButton(
             tooltip: 'Upload resource',
             onPressed: () => _upload(context),
@@ -44,7 +57,9 @@ class ResourcesScreen extends StatelessWidget {
     await resourceService.uploadResource();
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('File upload will be available after setup.')),
+        const SnackBar(
+          content: Text('File upload will be available after setup.'),
+        ),
       );
     }
   }
