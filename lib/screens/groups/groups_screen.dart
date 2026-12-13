@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../models/study_group_model.dart';
 import '../../services/group_service.dart';
 import 'group_chat_screen.dart';
+import 'group_sessions_screen.dart';
 
 class GroupsScreen extends StatefulWidget {
   const GroupsScreen({super.key, required this.groupService});
@@ -241,6 +242,17 @@ class _GroupsScreenState extends State<GroupsScreen> {
                                 )
                               : null,
                           title: Text(group.name),
+                          onTap: group.isJoined
+                              ? () => Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) => GroupSessionsScreen(
+                                        groupId: group.id,
+                                        groupName: group.name,
+                                        isOwner: group.ownerId == uid,
+                                      ),
+                                    ),
+                                  )
+                              : null,
                           subtitle: Text(
                             '${group.course} · '
                             '${group.memberCount}/${group.capacity} members'

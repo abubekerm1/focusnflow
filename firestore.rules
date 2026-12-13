@@ -60,6 +60,10 @@ service cloud.firestore {
         && request.resource.data.memberIds is list
         && validMembershipChange();
 
+      match /schedule/{scheduleId} {
+        allow get: if scheduleId == 'current' && isGroupMember();
+      }
+
       match /messages/{messageId} {
         allow get, list: if isGroupMember();
 
