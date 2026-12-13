@@ -1,4 +1,5 @@
-// Browse, create, and join or leave mock study groups.
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../../models/study_group_model.dart';
@@ -14,132 +15,250 @@ class GroupsScreen extends StatefulWidget {
 }
 
 class _GroupsScreenState extends State<GroupsScreen> {
+  late final _groups = _watchGroups();
+  String _courseFilter = '';
+  bool _saving = false;
+
+  Stream<List<StudyGroupModel>> _watchGroups() async* {
+    yield* widget.groupService.watchGroups();
+  }
+
+  Future<void> _save(Future<void> Function() action) async {
+    if (_saving) return;
+    setState(() => _saving = true);
+
+    try {
+      await action();
+    } on StateError catch (error) {
+      _showMessage(error.message);
+    } on ArgumentError catch (error) {
+      _showMessage(error.message.toString());
+    } on FirebaseException catch (error) {
+      _showMessage(
+        error.code == 'permission-denied'
+            ? 'You do not have permission to make that change.'
+            : 'Could not save the change. Check your connection and try again.',
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
   Future<void> _createGroup() async {
     final formKey = GlobalKey<FormState>();
-    final nameController = TextEditingController();
-    final descriptionController = TextEditingController();
-    final created = await showDialog<bool>(
+    var name = '';
+    var description = '';
+    var course = '';
+    var capacity = 10;
+
+    final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: const Text('Create a study group'),
-        content: Form(
-          key: formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextFormField(
-                controller: nameController,
-                decoration: const InputDecoration(labelText: 'Group name'),
-                validator: _required,
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: descriptionController,
-                decoration: const InputDecoration(labelText: 'Description'),
-                validator: _required,
-              ),
-            ],
+        content: SingleChildScrollView(
+          child: Form(
+            key: formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  decoration: const InputDecoration(labelText: 'Group name'),
+                  maxLength: 80,
+                  validator: _required,
+                  onSaved: (value) => name = value!.trim(),
+                ),
+                TextFormField(
+                  decoration: const InputDecoration(labelText: 'Course'),
+                  maxLength: 30,
+                  validator: _required,
+                  onSaved: (value) => course = value!.trim(),
+                ),
+                TextFormField(
+                  decoration: const InputDecoration(labelText: 'Description'),
+                  maxLength: 300,
+                  validator: _required,
+                  onSaved: (value) => description = value!.trim(),
+                ),
+                TextFormField(
+                  initialValue: '10',
+                  decoration: const InputDecoration(labelText: 'Capacity'),
+                  keyboardType: TextInputType.number,
+                  validator: (value) {
+                    final number = int.tryParse(value?.trim() ?? '');
+                    if (number == null || number < 2 || number > 50) {
+                      return 'Enter a whole number from 2 to 50.';
+                    }
+                    return null;
+                  },
+                  onSaved: (value) => capacity = int.parse(value!.trim()),
+                ),
+              ],
+            ),
           ),
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context, false),
+            onPressed: () => Navigator.pop(dialogContext, false),
             child: const Text('Cancel'),
           ),
           FilledButton(
             onPressed: () {
-              if (!formKey.currentState!.validate()) return;
-              widget.groupService.createGroup(
-                nameController.text.trim(),
-                descriptionController.text.trim(),
-              );
-              Navigator.pop(context, true);
+              final form = formKey.currentState!;
+              if (!form.validate()) return;
+              form.save();
+              Navigator.pop(dialogContext, true);
             },
             child: const Text('Create'),
           ),
         ],
       ),
     );
-    nameController.dispose();
-    descriptionController.dispose();
-    if (created == true && mounted) setState(() {});
+
+    if (!mounted || confirmed != true) return;
+
+    await _save(() => widget.groupService.createGroup(
+          name,
+          description,
+          course: course,
+          capacity: capacity,
+        ));
   }
 
-  String? _required(String? value) =>
-      value == null || value.trim().isEmpty ? 'This field is required' : null;
+  String? _required(String? value) {
+    return value == null || value.trim().isEmpty
+        ? 'This field is required.'
+        : null;
+  }
+
+  Future<void> _manageMembers(StudyGroupModel group) async {
+    try {
+      final document = await FirebaseFirestore.instance
+          .collection('groups')
+          .doc(group.id)
+          .get();
+      if (!mounted) return;
+
+      final members = List<String>.from(
+        document.data()?['memberIds'] as List? ?? [],
+      )..remove(group.ownerId);
+
+      if (members.isEmpty) {
+        _showMessage('No other members to remove.');
+        return;
+      }
+
+      final memberId = await showDialog<String>(
+        context: context,
+        builder: (dialogContext) => SimpleDialog(
+          title: const Text('Select a member to remove'),
+          children: [
+            for (final id in members)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(dialogContext, id),
+                child: Text(id),
+              ),
+          ],
+        ),
+      );
+
+      if (!mounted || memberId == null) return;
+      await _save(() => widget.groupService.removeMember(group.id, memberId));
+    } on FirebaseException {
+      _showMessage('Could not load members. Please try again.');
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final groups = widget.groupService.getGroups();
     return Scaffold(
       appBar: AppBar(title: const Text('Study groups')),
       floatingActionButton: FloatingActionButton.extended(
         heroTag: 'groups-fab',
-        onPressed: _createGroup,
+        onPressed: _saving ? null : _createGroup,
         icon: const Icon(Icons.add),
         label: const Text('Create group'),
       ),
-      body: ListView.builder(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-        itemCount: groups.length,
-        itemBuilder: (context, index) => _GroupCard(
-          group: groups[index],
-          onMembershipChanged: () {
-            widget.groupService.toggleMembership(groups[index].id);
-            setState(() {});
-          },
-        ),
-      ),
-    );
-  }
-}
-
-class _GroupCard extends StatelessWidget {
-  const _GroupCard({
-    required this.group,
-    required this.onMembershipChanged,
-  });
-
-  final StudyGroupModel group;
-  final VoidCallback onMembershipChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const CircleAvatar(child: Icon(Icons.groups_outlined)),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(group.name,
-                      style: Theme.of(context).textTheme.titleMedium),
-                ),
-                Text('${group.memberCount} members'),
-              ],
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: TextField(
+              decoration: const InputDecoration(labelText: 'Filter by course'),
+              onChanged: (value) {
+                setState(() => _courseFilter = value.trim().toLowerCase());
+              },
             ),
-            const SizedBox(height: 12),
-            Text(group.description),
-            const SizedBox(height: 12),
-            Align(
-              alignment: Alignment.centerRight,
-              child: group.isJoined
-                  ? OutlinedButton(
-                      onPressed: onMembershipChanged,
-                      child: const Text('Leave group'),
-                    )
-                  : FilledButton(
-                      onPressed: onMembershipChanged,
-                      child: const Text('Join group'),
-                    ),
+          ),
+          if (_saving) const LinearProgressIndicator(),
+          Expanded(
+            child: StreamBuilder<List<StudyGroupModel>>(
+              stream: _groups,
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return const Center(child: Text('Could not load groups.'));
+                }
+                if (!snapshot.hasData) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+
+                final groups = snapshot.data!.where((group) {
+                  return group.course.toLowerCase().contains(_courseFilter);
+                }).toList();
+
+                if (groups.isEmpty) {
+                  return const Center(child: Text('No study groups found.'));
+                }
+
+                final uid = FirebaseAuth.instance.currentUser?.uid;
+                return ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
+                  children: [
+                    for (final group in groups)
+                      Card(
+                        child: ListTile(
+                          title: Text(group.name),
+                          subtitle: Text(
+                            '${group.course} · '
+                            '${group.memberCount}/${group.capacity} members'
+                            '\n${group.description}',
+                          ),
+                          isThreeLine: true,
+                          trailing: group.ownerId == uid
+                              ? TextButton(
+                                  onPressed: _saving
+                                      ? null
+                                      : () => _manageMembers(group),
+                                  child: const Text('Manage'),
+                                )
+                              : TextButton(
+                                  onPressed: _saving
+                                      ? null
+                                      : () => _save(
+                                            () => widget.groupService
+                                                .toggleMembership(
+                                              group.id,
+                                              join: !group.isJoined,
+                                            ),
+                                          ),
+                                  child: Text(
+                                    group.isJoined ? 'Leave' : 'Join',
+                                  ),
+                                ),
+                        ),
+                      ),
+                  ],
+                );
+              },
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

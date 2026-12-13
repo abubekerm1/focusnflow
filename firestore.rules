@@ -9,5 +9,50 @@ service cloud.firestore {
     match /rooms/{roomId} {
       allow get, list: if request.auth != null;
     }
+
+    match /groups/{groupId} {
+      function validNewGroup() {
+        let group = request.resource.data;
+        return group.keys().hasOnly([
+            'name', 'description', 'course', 'capacity', 'ownerId', 'memberIds'
+          ])
+          && group.name is string
+          && group.name.size() > 0 && group.name.size() <= 80
+          && group.description is string
+          && group.description.size() > 0 && group.description.size() <= 300
+          && group.course is string
+          && group.course.size() > 0 && group.course.size() <= 30
+          && group.capacity is int
+          && group.capacity >= 2 && group.capacity <= 50
+          && group.ownerId == request.auth.uid
+          && group.memberIds == [request.auth.uid];
+      }
+
+      function validMembershipChange() {
+        let previous = resource.data.memberIds;
+        let next = request.resource.data.memberIds;
+        let added = next.toSet().difference(previous.toSet());
+        let removed = previous.toSet().difference(next.toSet());
+        let uid = request.auth.uid;
+        let owner = resource.data.ownerId;
+
+        return request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['memberIds'])
+          && next.size() == next.toSet().size()
+          && next.size() <= resource.data.capacity
+          && owner in next
+          && (
+            (added == [uid].toSet() && removed.size() == 0)
+            || (added.size() == 0 && removed == [uid].toSet())
+            || (uid == owner && added.size() == 0 && removed.size() == 1)
+          );
+      }
+
+      allow get, list: if request.auth != null;
+      allow create: if request.auth != null && validNewGroup();
+      allow update: if request.auth != null
+        && request.resource.data.memberIds is list
+        && validMembershipChange();
+    }
   }
 }

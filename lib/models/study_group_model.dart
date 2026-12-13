@@ -1,4 +1,3 @@
-// Study group details and whether the current mock user has joined.
 class StudyGroupModel {
   const StudyGroupModel({
     required this.id,
@@ -6,6 +5,9 @@ class StudyGroupModel {
     required this.description,
     required this.memberCount,
     this.isJoined = false,
+    this.course = '',
+    this.capacity = 30,
+    this.ownerId = '',
   });
 
   final String id;
@@ -13,6 +15,9 @@ class StudyGroupModel {
   final String description;
   final int memberCount;
   final bool isJoined;
+  final String course;
+  final int capacity;
+  final String ownerId;
 
   StudyGroupModel copyWith({int? memberCount, bool? isJoined}) {
     return StudyGroupModel(
@@ -21,6 +26,9 @@ class StudyGroupModel {
       description: description,
       memberCount: memberCount ?? this.memberCount,
       isJoined: isJoined ?? this.isJoined,
+      course: course,
+      capacity: capacity,
+      ownerId: ownerId,
     );
   }
 
@@ -31,6 +39,9 @@ class StudyGroupModel {
       description: map['description'] as String? ?? '',
       memberCount: map['memberCount'] as int? ?? 0,
       isJoined: map['isJoined'] as bool? ?? false,
+      course: map['course'] as String? ?? '',
+      capacity: map['capacity'] as int? ?? 30,
+      ownerId: map['ownerId'] as String? ?? '',
     );
   }
 
@@ -40,5 +51,8 @@ class StudyGroupModel {
         'description': description,
         'memberCount': memberCount,
         'isJoined': isJoined,
+        'course': course,
+        'capacity': capacity,
+        'ownerId': ownerId,
       };
 }
