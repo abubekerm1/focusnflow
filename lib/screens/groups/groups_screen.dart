@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/study_group_model.dart';
 import '../../services/group_service.dart';
+import 'group_chat_screen.dart';
 
 class GroupsScreen extends StatefulWidget {
   const GroupsScreen({super.key, required this.groupService});
@@ -223,6 +224,22 @@ class _GroupsScreenState extends State<GroupsScreen> {
                     for (final group in groups)
                       Card(
                         child: ListTile(
+                          leading: group.isJoined
+                              ? IconButton(
+                                  tooltip: 'Open group chat',
+                                  icon: const Icon(Icons.chat_outlined),
+                                  onPressed: () {
+                                    Navigator.of(context).push(
+                                      MaterialPageRoute<void>(
+                                        builder: (_) => GroupChatScreen(
+                                          groupId: group.id,
+                                          groupName: group.name,
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                )
+                              : null,
                           title: Text(group.name),
                           subtitle: Text(
                             '${group.course} · '

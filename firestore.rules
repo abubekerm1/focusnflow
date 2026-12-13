@@ -48,11 +48,40 @@ service cloud.firestore {
           );
       }
 
+      function isGroupMember() {
+        return request.auth != null
+          && request.auth.uid in
+            get(/databases/$(database)/documents/groups/$(groupId)).data.memberIds;
+      }
+
       allow get, list: if request.auth != null;
       allow create: if request.auth != null && validNewGroup();
       allow update: if request.auth != null
         && request.resource.data.memberIds is list
         && validMembershipChange();
+
+      match /messages/{messageId} {
+        allow get, list: if isGroupMember();
+
+        allow create: if isGroupMember()
+          && request.resource.data.keys().hasOnly([
+            'senderId', 'text', 'createdAt', 'deleted'
+          ])
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 500
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.deleted == false;
+
+        allow update: if isGroupMember()
+          && resource.data.senderId == request.auth.uid
+          && resource.data.deleted == false
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['text', 'deleted'])
+          && request.resource.data.text == ''
+          && request.resource.data.deleted == true;
+      }
     }
   }
 }
