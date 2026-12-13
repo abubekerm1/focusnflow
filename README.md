@@ -1,3 +1,4 @@
+**Project team:** Abubeker Mohammed and Jalen Artis
 # FocusNFlow
 
 FocusNFlow is a Flutter campus study organizer for CSC 4360. Students can sign

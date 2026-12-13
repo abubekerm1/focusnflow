@@ -1,3 +1,4 @@
+**Project team:** Abubeker Mohammed and Jalen Artis
 # AI Usage Log — FocusNFlow
 
 I used AI to understand why my Android release build failed. The error
