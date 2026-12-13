@@ -1,7 +1,5 @@
-// Generate and display a local study plan using the fake AI service.
 import 'package:flutter/material.dart';
 
-import '../../models/study_plan_model.dart';
 import '../../services/ai_service.dart';
 import '../../services/assignment_service.dart';
 
@@ -15,99 +13,147 @@ class PlannerScreen extends StatefulWidget {
 }
 
 class _PlannerScreenState extends State<PlannerScreen> {
-  final _hoursController = TextEditingController(text: '4');
+  final _hoursControllers = List.generate(
+    3,
+    (_) => TextEditingController(text: '4'),
+  );
   final _aiService = AiService();
-  StudyPlanModel? _plan;
-  bool _isGenerating = false;
+
+  PlanComparison? _comparison;
+  String? _errorMessage;
 
   @override
   void dispose() {
-    _hoursController.dispose();
+    for (final controller in _hoursControllers) {
+      controller.dispose();
+    }
     super.dispose();
   }
 
-  Future<void> _generatePlan() async {
-    final hours = int.tryParse(_hoursController.text);
-    if (hours == null || hours < 1 || hours > 24) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Enter a number of hours from 1 to 24.')),
-      );
+  void _generatePlan() {
+    final hours = <int>[];
+
+    for (final controller in _hoursControllers) {
+      final value = int.tryParse(controller.text.trim());
+      if (value == null || value < 0 || value > 15) {
+        _showError('Enter a whole number from 0 to 15 for each day.');
+        return;
+      }
+      hours.add(value);
+    }
+
+    if (hours.every((value) => value == 0)) {
+      _showError('Enter at least one available hour to make a plan.');
       return;
     }
-    setState(() => _isGenerating = true);
-    try {
-      final plan = await _aiService.generateStudyPlan(
-        assignments: widget.assignmentService.getAssignments(),
-        availableHoursPerDay: hours,
-      );
-      if (mounted) setState(() => _plan = plan);
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(error.toString())));
-      }
-    } finally {
-      if (mounted) setState(() => _isGenerating = false);
-    }
+
+    final comparison = _aiService.comparePlans(
+      assignments: widget.assignmentService.getAssignments(),
+      availableHours: hours,
+      now: DateTime.now(),
+    );
+
+    setState(() {
+      _comparison = comparison;
+      _errorMessage = null;
+    });
+  }
+
+  void _showError(String message) {
+    setState(() {
+      _comparison = null;
+      _errorMessage = message;
+    });
+  }
+
+  Widget _planCard(String title, PlannerResult plan) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title, style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 8),
+            Text('Conflicts: ${plan.conflicts}'),
+            Text('Workload gap: ${plan.workloadGap} minutes'),
+            Text('Unscheduled tasks: ${plan.unscheduled.length}'),
+            const SizedBox(height: 8),
+            if (plan.sessions.isEmpty) const Text('No sessions scheduled.'),
+            for (final session in plan.sessions)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text(session),
+              ),
+            for (final reason in plan.unscheduled)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(reason),
+              ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final comparison = _comparison;
+    const days = ['Today', 'Tomorrow', 'Day after tomorrow'];
+
     return Scaffold(
-      appBar: AppBar(title: const Text('AI study planner')),
+      appBar: AppBar(title: const Text('Study Planner')),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          Text(
-            'Make time for what matters.',
-            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
-          ),
-          const SizedBox(height: 8),
           const Text(
-            'We’ll prioritize your upcoming assignments and build a simple daily schedule.',
-          ),
-          const SizedBox(height: 24),
-          TextField(
-            controller: _hoursController,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(
-              labelText: 'Available hours today',
-              suffixText: 'hours',
-              prefixIcon: Icon(Icons.schedule_outlined),
-            ),
+            'Enter your free hours for each day. Each study block is '
+            '30 minutes. Daily windows start at 9:00 AM, and today’s '
+            'plan skips time that has already passed.',
           ),
           const SizedBox(height: 16),
-          FilledButton.icon(
-            onPressed: _isGenerating ? null : _generatePlan,
-            icon: _isGenerating
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.auto_awesome),
-            label: Text(_isGenerating ? 'Building your plan…' : 'Generate study plan'),
+          for (var day = 0; day < days.length; day++) ...[
+            TextField(
+              controller: _hoursControllers[day],
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(
+                labelText: days[day],
+                suffixText: 'hours',
+              ),
+              onChanged: (_) {
+                if (_comparison != null || _errorMessage != null) {
+                  setState(() {
+                    _comparison = null;
+                    _errorMessage = null;
+                  });
+                }
+              },
+            ),
+            const SizedBox(height: 12),
+          ],
+          FilledButton(
+            onPressed: _generatePlan,
+            child: const Text('Generate study plan'),
           ),
-          if (_plan != null) ...[
-            const SizedBox(height: 28),
-            Text('Your schedule',
-                style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 8),
-            ..._plan!.sessions.asMap().entries.map(
-                  (entry) => Card(
-                    child: ListTile(
-                      leading: CircleAvatar(child: Text('${entry.key + 1}')),
-                      title: Text(entry.value),
-                    ),
-                  ),
-                ),
+          if (_errorMessage != null) ...[
             const SizedBox(height: 8),
             Text(
-              'Generated ${_plan!.date.month}/${_plan!.date.day}/${_plan!.date.year}',
-              style: Theme.of(context).textTheme.bodySmall,
+              _errorMessage!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
+          ],
+          if (comparison != null) ...[
+            const SizedBox(height: 12),
+            if (comparison.usedBaseline)
+              const Text(
+                'Using deadline-first because it schedules more tasks.',
+              ),
+            const Text(
+              'Workload gap is the difference in scheduled minutes '
+              'between your busiest and lightest available days.',
+            ),
+            _planCard('Recommended plan', comparison.recommended),
+            _planCard('Deadline-first baseline', comparison.baseline),
           ],
         ],
       ),
