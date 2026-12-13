@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -38,12 +40,14 @@ class _GroupSessionsScreenState extends State<GroupSessionsScreen> {
     setState(() => _saving = true);
 
     try {
-      await FirebaseFunctions.instance.httpsCallable('changeGroupSession').call({
-        'groupId': widget.groupId,
-        'action': action,
-        if (sessionId != null) 'sessionId': sessionId,
-        if (start != null) 'startMs': start.millisecondsSinceEpoch,
-      });
+      await FirebaseFunctions.instance.httpsCallable('changeGroupSession').call(
+        {
+          'groupId': widget.groupId,
+          'action': action,
+          if (sessionId != null) 'sessionId': sessionId,
+          if (start != null) 'startMs': start.millisecondsSinceEpoch,
+        },
+      );
     } on FirebaseFunctionsException catch (error) {
       _showMessage(error.message ?? 'Could not save the session.');
     } finally {
@@ -67,7 +71,13 @@ class _GroupSessionsScreenState extends State<GroupSessionsScreen> {
     );
     if (!mounted || time == null) return;
 
-    final start = DateTime(date.year, date.month, date.day, time.hour, time.minute);
+    final start = DateTime(
+      date.year,
+      date.month,
+      date.day,
+      time.hour,
+      time.minute,
+    );
     if (!start.isAfter(DateTime.now()) || time.minute % 30 != 0) {
       _showMessage('Choose a future time ending in :00 or :30.');
       return;
@@ -82,9 +92,8 @@ class _GroupSessionsScreenState extends State<GroupSessionsScreen> {
 
   void _showMessage(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -102,7 +111,9 @@ class _GroupSessionsScreenState extends State<GroupSessionsScreen> {
         stream: _schedule,
         builder: (context, snapshot) {
           if (snapshot.hasError) {
-            return const Center(child: Text('Could not load the group schedule.'));
+            return const Center(
+              child: Text('Could not load the group schedule.'),
+            );
           }
           if (!snapshot.hasData) {
             return const Center(child: CircularProgressIndicator());
@@ -124,11 +135,18 @@ class _GroupSessionsScreenState extends State<GroupSessionsScreen> {
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
             children: [
-              const Text('Sessions last 30 minutes. Choose a :00 or :30 start.'),
+              const Text(
+                'Sessions last 30 minutes. Choose a :00 or :30 start.',
+              ),
+              _GroupFocusTimer(
+                groupId: widget.groupId,
+                isOwner: widget.isOwner,
+              ),
               if (_saving) const LinearProgressIndicator(),
               if (lastUpdate != null) Text(lastUpdate),
               if (sessions.isEmpty) const Text('No upcoming sessions.'),
-              for (final session in sessions) _sessionCard(context, session, uid),
+              for (final session in sessions)
+                _sessionCard(context, session, uid),
             ],
           );
         },
@@ -142,7 +160,9 @@ class _GroupSessionsScreenState extends State<GroupSessionsScreen> {
     String? uid,
   ) {
     final id = session['id'] as String;
-    final start = DateTime.fromMillisecondsSinceEpoch(session['startMs'] as int);
+    final start = DateTime.fromMillisecondsSinceEpoch(
+      session['startMs'] as int,
+    );
     final time = TimeOfDay.fromDateTime(start).format(context);
     final accepted = List<String>.from(session['acceptedIds'] as List);
     final canRevise = widget.isOwner || session['proposedBy'] == uid;
@@ -173,6 +193,120 @@ class _GroupSessionsScreenState extends State<GroupSessionsScreen> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _GroupFocusTimer extends StatefulWidget {
+  const _GroupFocusTimer({required this.groupId, required this.isOwner});
+
+  final String groupId;
+  final bool isOwner;
+
+  @override
+  State<_GroupFocusTimer> createState() => _GroupFocusTimerState();
+}
+
+class _GroupFocusTimerState extends State<_GroupFocusTimer> {
+  late final _timerStream = FirebaseFirestore.instance
+      .collection('groups')
+      .doc(widget.groupId)
+      .collection('schedule')
+      .doc('focusTimer')
+      .snapshots();
+
+  Timer? _ticker;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _changeTimer(String action) async {
+    setState(() => _saving = true);
+    try {
+      await FirebaseFunctions.instance
+          .httpsCallable('changeGroupFocusTimer')
+          .call({'groupId': widget.groupId, 'action': action});
+    } on FirebaseFunctionsException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(error.message ?? 'Could not update the timer.'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: _timerStream,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return const ListTile(title: Text('Could not load the focus timer.'));
+        }
+        if (!snapshot.hasData) {
+          return const ListTile(title: Text('Loading focus timer…'));
+        }
+
+        final data = snapshot.data?.data();
+        final endsAtMs = data?['endsAtMs'] as int? ?? 0;
+        final pausedMs = data?['pausedMs'] as int? ?? 0;
+        final remainingMs = endsAtMs - DateTime.now().millisecondsSinceEpoch;
+        final running = remainingMs > 0;
+        final paused = pausedMs > 0;
+        final seconds = ((running ? remainingMs : pausedMs) / 1000).ceil();
+        final minutesText = (seconds ~/ 60).toString();
+        final secondsText = (seconds % 60).toString().padLeft(2, '0');
+        final status = running
+            ? 'Running'
+            : paused
+            ? 'Paused'
+            : data == null
+            ? 'Ready for a two-minute session'
+            : 'Session complete';
+        final action = running
+            ? 'pause'
+            : paused
+            ? 'resume'
+            : 'start';
+        final buttonLabel = running
+            ? 'Pause'
+            : paused
+            ? 'Resume'
+            : 'Start 2 min';
+
+        return Card(
+          child: ListTile(
+            title: const Text('Shared focus timer'),
+            subtitle: Text(
+              running || paused
+                  ? '$status · $minutesText:$secondsText'
+                  : status,
+            ),
+            trailing: widget.isOwner
+                ? TextButton(
+                    onPressed: _saving ? null : () => _changeTimer(action),
+                    child: Text(buttonLabel),
+                  )
+                : null,
+          ),
+        );
+      },
     );
   }
 }

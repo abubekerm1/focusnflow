@@ -106,3 +106,44 @@ exports.changeGroupSession = onCall(async (request) => {
     return { action, sessionId: session?.id ?? newSessionId };
   });
 });
+
+exports.changeGroupFocusTimer = onCall(async (request) => {
+  if (!request.auth) {
+    throw new HttpsError("unauthenticated", "Sign in first.");
+  }
+
+  const { groupId, action } = request.data ?? {};
+  if (typeof groupId !== "string" ||
+      !/^[a-zA-Z0-9_-]{1,80}$/.test(groupId) ||
+      !["start", "pause", "resume"].includes(action)) {
+    throw new HttpsError("invalid-argument", "Choose a valid timer action.");
+  }
+
+  const groupRef = db.collection("groups").doc(groupId);
+  const timerRef = groupRef.collection("schedule").doc("focusTimer");
+
+  await db.runTransaction(async (transaction) => {
+    const group = (await transaction.get(groupRef)).data();
+    const uid = request.auth.uid;
+    if (group?.ownerId !== uid || !group.memberIds.includes(uid)) {
+      throw new HttpsError("permission-denied", "Only the group owner can control the timer.");
+    }
+
+    const timer = (await transaction.get(timerRef)).data();
+    const now = Date.now();
+    const running = (timer?.endsAtMs ?? 0) > now;
+    const pausedMs = timer?.pausedMs ?? 0;
+
+    if (action === "start" && !running && pausedMs === 0) {
+      transaction.set(timerRef, { endsAtMs: now + 120000, pausedMs: 0 });
+    } else if (action === "pause" && running) {
+      transaction.set(timerRef, { endsAtMs: 0, pausedMs: timer.endsAtMs - now });
+    } else if (action === "resume" && pausedMs > 0) {
+      transaction.set(timerRef, { endsAtMs: now + pausedMs, pausedMs: 0 });
+    } else {
+      throw new HttpsError("failed-precondition", "The timer state changed. Try again.");
+    }
+  });
+
+  return { action };
+});
