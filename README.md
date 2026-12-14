@@ -1,18 +1,27 @@
 # FocusNFlow
 
-**Project team:** Abubeker Mohammed and Jalen Artis
-**Course:** CSC 4360 — Mobile App Development
-**Track:** Undergraduate
+- **Project team:** Abubeker Mohammed and Jalen Artis
+- **Course:** CSC 4360 — Mobile App Development
+- **Track:** Undergraduate
 
 FocusNFlow is a Flutter campus study organizer. Students can save study preferences, track assignments, check simulated study room occupancy, compare study plans, and coordinate with study groups.
+
+## Presentation
+
+[Download the final PowerPoint](FocusNFlow_Final_Presentation.pptx)
+
+| Project question | Presenter | Slide |
+|---|---|---|
+| FOC-U1 — Room discovery and live occupancy updates | Jalen Artis | 5 |
+| FOC-U2 — Comparing two study plans | Abubeker Mohammed | 8 |
 
 ## Android APK
 
 [Download FocusNFlow.apk from release v0.2.0](https://github.com/abubekerm1/focusnflow/releases/download/v0.2.0/FocusNFlow.apk)
 
-The v0.2.0 release APK installed successfully on an Android 17 emulator (API 37, ARM64). An earlier Android build was also used to verify sign-in and loading saved study preferences from Firestore.
+The v0.2.0 release APK installed successfully on an Android 17 emulator (API 37, ARM64). An earlier Android build was used to verify sign-in and loading saved study preferences from Firestore.
 
-To install the downloaded APK, start an Android emulator and run the following from the folder containing the APK:
+To install the downloaded APK, start an Android emulator and run these commands from the folder containing the APK:
 
 ```sh
 adb devices
@@ -23,20 +32,14 @@ Use the device ID shown by `adb devices` if it differs. If `adb` is unavailable 
 
 ## Run from source
 
-The development environment used Flutter 3.50.2 and Dart 3.14.2. From the project folder, run:
+The development environment used Flutter 3.50.2 and Dart 3.14.2. Run these commands from the project folder:
 
 ```sh
 flutter pub get
 flutter run -d chrome
 ```
 
-To build an Android APK, set up the Android SDK and run:
-
-```sh
-flutter build apk --release
-```
-
-The APK is saved at `build/app/outputs/flutter-apk/app-release.apk`.
+To build an Android APK, set up the Android SDK and run `flutter build apk --release`. The APK is saved at `build/app/outputs/flutter-apk/app-release.apk`.
 
 ## Firebase setup
 
@@ -46,7 +49,7 @@ For a separate Firebase project, configure FlutterFire for Android and Web, enab
 
 ### Simulated study rooms
 
-The Study Rooms screen reads from the Firestore `rooms` collection. To reproduce the demo in your Firebase project, create these two documents:
+The Study Rooms screen reads from the Firestore `rooms` collection. To reproduce the demo in your Firebase project, create these two documents.
 
 | Document ID | `name` | `capacity` | `occupancy` | `amenities` | `isAvailable` |
 |---|---|---:|---:|---|---|
@@ -72,8 +75,8 @@ flutter run -d chrome --web-port=8082 --dart-define=USE_FIREBASE_EMULATORS=true
 
 Open `http://localhost:8082` in two separate browser profiles or browsers. Register two local test accounts. As the first user, create a group with capacity two. As the second user, join it.
 
-- **Scheduling:** Open the group’s sessions screen. Propose a future session at `:00` or `:30`. Test that the same time is rejected as an overlap. Accept the original session as the second member, then revise it as the owner and check that the second member can accept the new time.
-- **Shared focus timer:** Open the same sessions screen in both browsers. As the owner, start the two-minute timer and pause it. Check that both screens show the same remaining time and that the owner has the **Resume** button.
+- **Scheduling.** Open the group’s sessions screen. Propose a future session at `:00` or `:30`. Try proposing the same time again and check that it is rejected as an overlap. Accept the original session as the second member, then revise it as the owner and check that the second member can accept the new time.
+- **Shared focus timer.** Open the same sessions screen in both browsers. As the owner, start the two-minute timer and pause it. Check that both screens show the same remaining time and that the owner has the **Resume** button.
 
 ## Study Planner
 
@@ -81,7 +84,7 @@ From **Home**, open **Make a focused plan** and enter available hours for each o
 
 The workload gap is the difference between the busiest and lightest available days. In the fixed demo scenario, the recommended plan scheduled 60 and 30 minutes, for a **30-minute gap**. The baseline scheduled 90 and 0 minutes, for a **90-minute gap**. Both plans scheduled all three assignments. If an assignment cannot fit before its deadline, the planner marks it as unscheduled and gives the reason.
 
-The planner runs locally using rules and fixed test scenarios. It does not send assignment data to an external AI provider.
+The planner runs locally using rules and fixed test scenarios. Assignment data stays on the device during planning.
 
 ## Architecture and security
 
